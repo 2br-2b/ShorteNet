@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShorteNet/ShorteNet.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShorteNet.Tests/ShorteNet.Tests.csproj" />
+  </Folder>
+</Solution>
