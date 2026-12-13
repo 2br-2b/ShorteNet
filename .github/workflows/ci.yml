@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests
+        run: dotnet test --configuration Release
+      - name: Helm chart renders
+        run: |
+          set -euo pipefail
+          args="--set oidc.authority=https://sso.example/ --set oidc.clientId=ci --set oidc.existingSecret=ci"
+          helm lint charts/shortenet $args
+          helm template t charts/shortenet $args --set ingress.enabled=true --set ingress.host=s.example.com > /dev/null
+          ! helm template t charts/shortenet > /dev/null 2>&1
+      - name: Container smoke test
+        run: |
+          set -euo pipefail
+          docker build -t shortenet:ci .
+          docker run -d --name shortenet -p 8080:8080 -e Oidc__Authority=https://sso.invalid/ -e Oidc__ClientId=ci -e Oidc__ClientSecret=ci shortenet:ci
+          curl --fail --silent --retry 30 --retry-connrefused --retry-all-errors http://localhost:8080/-/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/zzzzzzz)" = 404
