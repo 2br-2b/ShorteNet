@@ -1,0 +1,7 @@
+apiVersion: v2
+name: shortenet
+description: Minimal SSO-protected link shortener
+type: application
+# Real versions are stamped by the release workflow (helm package --version/--app-version).
+version: 0.0.0
+appVersion: "0.0.0"

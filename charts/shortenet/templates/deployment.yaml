@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "shortenet.labels" . | nindent 4 }}
+spec:
+  # SQLite allows exactly one writer.
+  replicas: 1
+  strategy:
+    # The RWO volume can't attach to a second pod during a rolling update.
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "shortenet.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "shortenet.labels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.uid }}
+        runAsGroup: {{ .Values.uid }}
+        fsGroup: {{ .Values.uid }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shortenet
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: Oidc__Authority
+              value: {{ required "oidc.authority is required" .Values.oidc.authority | quote }}
+            - name: Oidc__ClientId
+              value: {{ required "oidc.clientId is required" .Values.oidc.clientId | quote }}
+            - name: Oidc__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "oidc.existingSecret is required" .Values.oidc.existingSecret }}
+                  key: client-secret
+            - name: TrustedProxies
+              value: {{ .Values.trustedProxies | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /-/healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /-/healthz
+              port: http
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}
+        - name: tmp
+          emptyDir: {}
