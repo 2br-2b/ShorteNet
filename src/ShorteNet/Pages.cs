@@ -36,6 +36,7 @@ public static class Pages
             <form class="create" method="post" action="/">
               {token}
               <input type="url" name="url" placeholder="https://example.com/a/very/long/link" required autofocus>
+              <input type="text" name="code" placeholder="custom code (optional)" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" title="Letters, digits, - or _, starting with a letter or digit">
               <button>Shorten</button>
             </form>
             {errorLine}
@@ -85,7 +86,9 @@ public static class Pages
         a { color: var(--link); }
         h1 { font-size: 1.4rem; }
         form.create { display: flex; gap: .5rem; margin-bottom: 1.5rem; }
-        input[type=url] { flex: 1; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+        form.create input { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+        input[type=url] { flex: 1; }
+        input[name=code] { width: 14rem; }
         button { padding: .6rem 1rem; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
         button.danger { padding: .3rem .7rem; background: transparent; color: var(--danger); border: 1px solid var(--danger); }
         table { width: 100%; border-collapse: collapse; }

@@ -20,7 +20,7 @@ public sealed class EndpointTests
     public async Task ShortLinkRedirectsAnonymousVisitorsTemporarily()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/target")!;
+        var link = factory.Store.Create("https://example.com/target").Link!;
 
         var response = await factory.CreateAnonymousClient().GetAsync($"/{link.Code}");
 
@@ -32,7 +32,7 @@ public sealed class EndpointTests
     public async Task VisitRecordsClickWithClientIp()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
 
         await factory.CreateAnonymousClient().GetAsync($"/{link.Code}");
 
@@ -74,7 +74,7 @@ public sealed class EndpointTests
     public async Task IndexListsLinksWithClickCounts()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/listed")!;
+        var link = factory.Store.Create("https://example.com/listed").Link!;
         factory.Store.RecordClick(link.Code, "203.0.113.1", null);
 
         var html = await factory.CreateSignedInClient().GetStringAsync("/");
@@ -123,7 +123,7 @@ public sealed class EndpointTests
     public async Task ClicksPageRequiresSignIn()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
 
         var response = await factory.CreateAnonymousClient().GetAsync($"/-/clicks/{link.Code}");
 
@@ -134,7 +134,7 @@ public sealed class EndpointTests
     public async Task DeleteRemovesLinkSoItNoLongerRedirects()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
         var client = factory.CreateSignedInClient();
 
         var response = await PostFormAsync(client, "/-/delete", ("code", link.Code));
@@ -158,7 +158,7 @@ public sealed class EndpointTests
     public async Task DeleteRequiresSignIn()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
 
         var response = await factory.CreateAnonymousClient().PostAsync("/-/delete", Form(("code", link.Code)));
 
@@ -170,7 +170,7 @@ public sealed class EndpointTests
     public async Task DeleteRejectsMissingAntiforgeryToken()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
 
         var response = await factory.CreateSignedInClient().PostAsync("/-/delete", Form(("code", link.Code)));
 
@@ -182,7 +182,7 @@ public sealed class EndpointTests
     public async Task ClicksPageListsVisitorIps()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
         await factory.CreateAnonymousClient().GetAsync($"/{link.Code}");
 
         var html = await factory.CreateSignedInClient().GetStringAsync($"/-/clicks/{link.Code}");
@@ -205,7 +205,7 @@ public sealed class EndpointTests
     public async Task TrustedProxyChainYieldsRealClientIp()
     {
         using var factory = new ShortenetFactory { RemoteIp = "10.42.1.5" };
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
         var client = factory.CreateAnonymousClient();
         client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.7, 10.42.3.3");
 
@@ -218,7 +218,7 @@ public sealed class EndpointTests
     public async Task ForwardedForFromUntrustedPeerIsIgnored()
     {
         using var factory = new ShortenetFactory();
-        var link = factory.Store.Create("https://example.com/")!;
+        var link = factory.Store.Create("https://example.com/").Link!;
         var client = factory.CreateAnonymousClient();
         client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.7");
 

@@ -90,10 +90,14 @@ var signedIn = app.MapGroup("").RequireAuthorization();
 signedIn.MapGet("/", (HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
     IndexPage(context, store, antiforgery, error: null));
 
-signedIn.MapPost("/", ([FromForm] string? url, HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
-    store.Create(url) is null
-        ? IndexPage(context, store, antiforgery, "Enter a full http:// or https:// URL.", StatusCodes.Status400BadRequest)
-        : Results.Redirect("/"));
+signedIn.MapPost("/", ([FromForm] string? url, [FromForm] string? code, HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
+    store.Create(url, code).Error switch
+    {
+        null => Results.Redirect("/"),
+        CreateError.CodeTaken => IndexPage(context, store, antiforgery, "That short code is already taken.", StatusCodes.Status409Conflict),
+        CreateError.InvalidCode => IndexPage(context, store, antiforgery, "Custom codes are up to 64 letters, digits, - or _, starting with a letter or digit.", StatusCodes.Status400BadRequest),
+        _ => IndexPage(context, store, antiforgery, "Enter a full http:// or https:// URL.", StatusCodes.Status400BadRequest),
+    });
 
 signedIn.MapPost("/-/delete", ([FromForm] string code, LinkStore store) =>
     store.Delete(code) ? Results.Redirect("/") : Results.NotFound());

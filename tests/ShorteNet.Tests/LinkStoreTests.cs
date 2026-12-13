@@ -39,7 +39,7 @@ public sealed class LinkStoreTests : IDisposable
     {
         var store = NewStore();
 
-        var created = store.Create("https://example.com/page")!;
+        var created = store.Create("https://example.com/page").Link!;
         var found = store.Find(created.Code);
 
         Assert.NotNull(found);
@@ -56,13 +56,13 @@ public sealed class LinkStoreTests : IDisposable
     {
         var store = new LinkStore(Path.Combine(dir, "nested", "deeper", "links.db"));
         store.EnsureCreated();
-        Assert.NotNull(store.Create("https://example.com/"));
+        Assert.NotNull(store.Create("https://example.com/").Link);
     }
 
     [Fact]
     public void DataSurvivesANewStoreInstance()
     {
-        var code = NewStore().Create("https://example.com/")!.Code;
+        var code = NewStore().Create("https://example.com/").Link!.Code;
         Assert.NotNull(NewStore().Find(code));
     }
 
@@ -72,7 +72,7 @@ public sealed class LinkStoreTests : IDisposable
     [InlineData("  https://example.com/x  ", "https://example.com/x")]
     [InlineData("HTTPS://Example.COM/Path", "https://example.com/Path")]
     public void CreateNormalizesUrl(string input, string expected) =>
-        Assert.Equal(expected, NewStore().Create(input)!.Url);
+        Assert.Equal(expected, NewStore().Create(input).Link!.Url);
 
     [Theory]
     [InlineData(null)]
@@ -88,7 +88,7 @@ public sealed class LinkStoreTests : IDisposable
     public void CreateRejectsNonHttpUrls(string? input)
     {
         var store = NewStore();
-        Assert.Null(store.Create(input));
+        Assert.Equal(CreateError.InvalidUrl, store.Create(input).Error);
         Assert.Empty(store.List());
     }
 
@@ -96,8 +96,8 @@ public sealed class LinkStoreTests : IDisposable
     public void ListIsNewestFirst()
     {
         var store = NewStore();
-        var first = store.Create("https://example.com/1")!;
-        var second = store.Create("https://example.com/2")!;
+        var first = store.Create("https://example.com/1").Link!;
+        var second = store.Create("https://example.com/2").Link!;
 
         Assert.Equal([second.Code, first.Code], store.List().Select(link => link.Code));
     }
@@ -106,8 +106,8 @@ public sealed class LinkStoreTests : IDisposable
     public void ListCountsClicksPerLink()
     {
         var store = NewStore();
-        var clicked = store.Create("https://example.com/clicked")!;
-        var ignored = store.Create("https://example.com/ignored")!;
+        var clicked = store.Create("https://example.com/clicked").Link!;
+        var ignored = store.Create("https://example.com/ignored").Link!;
         store.RecordClick(clicked.Code, "203.0.113.1", null);
         store.RecordClick(clicked.Code, "203.0.113.2", null);
 
@@ -122,7 +122,7 @@ public sealed class LinkStoreTests : IDisposable
     public void ClicksAreNewestFirstAndKeepIp()
     {
         var store = NewStore();
-        var link = store.Create("https://example.com/")!;
+        var link = store.Create("https://example.com/").Link!;
         store.RecordClick(link.Code, "203.0.113.1", null);
         store.RecordClick(link.Code, null, null);
 
@@ -143,7 +143,7 @@ public sealed class LinkStoreTests : IDisposable
     public void DeleteRemovesLinkAndItsClicks()
     {
         var store = NewStore();
-        var link = store.Create("https://example.com/")!;
+        var link = store.Create("https://example.com/").Link!;
         store.RecordClick(link.Code, "203.0.113.1", null);
 
         Assert.True(store.Delete(link.Code));
@@ -160,8 +160,8 @@ public sealed class LinkStoreTests : IDisposable
         var codes = new Queue<string>(["aaaaaaa", "aaaaaaa", "bbbbbbb"]);
         var store = NewStore(codes.Dequeue);
 
-        Assert.Equal("aaaaaaa", store.Create("https://example.com/1")!.Code);
-        Assert.Equal("bbbbbbb", store.Create("https://example.com/2")!.Code);
+        Assert.Equal("aaaaaaa", store.Create("https://example.com/1").Link!.Code);
+        Assert.Equal("bbbbbbb", store.Create("https://example.com/2").Link!.Code);
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class LinkStoreTests : IDisposable
         store.Create("https://example.com/1");
         calls = 0;
 
-        Assert.Throws<SqliteException>(() => store.Create("https://example.com/2"));
+        Assert.Throws<InvalidOperationException>(() => store.Create("https://example.com/2"));
         Assert.Equal(5, calls);
     }
 }

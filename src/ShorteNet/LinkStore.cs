@@ -5,6 +5,8 @@ namespace ShorteNet;
 
 public sealed record Link(string Code, string Url, DateTimeOffset CreatedAt, int ClickCount);
 
+public enum CreateError { InvalidUrl, InvalidCode, CodeTaken }
+
 public sealed record Click(DateTimeOffset ClickedAt, string? Ip, string? UserAgent);
 
 public sealed class LinkStore(string databasePath, Func<string>? codeGenerator = null)
@@ -14,6 +16,9 @@ public sealed class LinkStore(string databasePath, Func<string>? codeGenerator =
     const int CodeLength = 7;
     const int MaxCodeAttempts = 5;
     const int SqliteConstraintError = 19;
+    const int MaxCustomCodeLength = 64;
+    // The OIDC handler answers these paths before routing, so a link there could never be followed.
+    static readonly HashSet<string> ReservedCodes = ["signin-oidc", "signout-callback-oidc"];
     // Caps what one click can add to the database; real user agents fit comfortably.
     const int MaxUserAgentLength = 512;
     const string SelectLinks = """
@@ -49,27 +54,45 @@ public sealed class LinkStore(string databasePath, Func<string>? codeGenerator =
             Execute("BEGIN; ALTER TABLE clicks ADD COLUMN user_agent TEXT; PRAGMA user_version = 1; COMMIT;");
     }
 
-    // Returns null when url isn't an absolute http or https URL.
-    public Link? Create(string? url)
+    // A blank code draws a random one. Link is null exactly when Error is set.
+    public (Link? Link, CreateError? Error) Create(string? url, string? code = null)
     {
         if (!Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            return null;
+            return (null, CreateError.InvalidUrl);
 
         var createdAt = DateTimeOffset.UtcNow;
-        for (var attempt = 1; ; attempt++)
+        if (string.IsNullOrWhiteSpace(code))
         {
-            var code = nextCode();
-            try
-            {
-                Execute("INSERT INTO links (code, url, created_at) VALUES ($code, $url, $createdAt)",
-                    ("$code", code), ("$url", uri.AbsoluteUri), ("$createdAt", createdAt));
-                return new Link(code, uri.AbsoluteUri, createdAt, 0);
-            }
-            catch (SqliteException e) when (e.SqliteErrorCode == SqliteConstraintError && attempt < MaxCodeAttempts)
-            {
-                // Code already taken; draw another.
-            }
+            for (var attempt = 1; attempt <= MaxCodeAttempts; attempt++)
+                if (TryInsert(nextCode(), uri.AbsoluteUri, createdAt) is { } link)
+                    return (link, null);
+            throw new InvalidOperationException($"Every one of {MaxCodeAttempts} random codes was taken.");
+        }
+
+        code = Canonical(code.Trim());
+        if (!IsValidCustomCode(code)) return (null, CreateError.InvalidCode);
+        if (ReservedCodes.Contains(code)) return (null, CreateError.CodeTaken);
+        return TryInsert(code, uri.AbsoluteUri, createdAt) is { } custom ? (custom, null) : (null, CreateError.CodeTaken);
+    }
+
+    static bool IsValidCustomCode(string code) =>
+        code.Length <= MaxCustomCodeLength
+        && char.IsAsciiLetterOrDigit(code[0])
+        && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    // Returns null when the code is already taken.
+    Link? TryInsert(string code, string url, DateTimeOffset createdAt)
+    {
+        try
+        {
+            Execute("INSERT INTO links (code, url, created_at) VALUES ($code, $url, $createdAt)",
+                ("$code", code), ("$url", url), ("$createdAt", createdAt));
+            return new Link(code, url, createdAt, 0);
+        }
+        catch (SqliteException e) when (e.SqliteErrorCode == SqliteConstraintError)
+        {
+            return null;
         }
     }
 

@@ -1,6 +1,6 @@
 # ShorteNet
 
-Minimal link shortener. Short links (`/{code}`) are public; creating, deleting and viewing click logs (time + IP) requires SSO.
+Minimal link shortener. Short links (`/{code}`, random or a custom code you choose) are public; creating, deleting and viewing click logs (time + IP) requires SSO.
 
 ## Configuration (environment variables)
 
