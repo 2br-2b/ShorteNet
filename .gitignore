@@ -1,0 +1,25 @@
+# .NET build output
+bin/
+obj/
+TestResults/
+*.user
+
+# Editors
+.vs/
+.idea/
+.vscode/
+
+# Local data from running the app outside Docker
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Packaged Helm charts
+*.tgz
+
+# Local env / secrets
+.env
+
+# Agent working files (plans, scratch)
+.hermes/
