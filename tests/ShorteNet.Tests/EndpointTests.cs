@@ -90,10 +90,10 @@ public sealed class EndpointTests
         var link = factory.Store.Create("https://example.com/listed").Link!;
         factory.Store.RecordClick(link.Code, "203.0.113.1", null);
 
-        var html = await factory.CreateSignedInClient().GetStringAsync("/");
+        var html = await factory.CreateSignedInClient().GetStringAsync("/-/links");
 
         Assert.Contains("https://example.com/listed", html);
-        Assert.Contains($"http://localhost/{link.Code}", html);
+        Assert.Contains($"""href="/{link.Code}">/{link.Code}</a>""", html);
         Assert.Contains($"""<a href="/-/clicks/{link.Code}">1</a>""", html);
     }
 
@@ -105,8 +105,9 @@ public sealed class EndpointTests
         var response = await PostFormAsync(factory.CreateSignedInClient(), "/", ("url", "https://example.com/new"));
 
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
-        Assert.Equal("/", response.Headers.Location!.ToString());
-        Assert.Equal("https://example.com/new", Assert.Single(factory.Store.List()).Url);
+        var link = Assert.Single(factory.Store.List());
+        Assert.Equal($"/?made={link.Code}", response.Headers.Location!.ToString());
+        Assert.Equal("https://example.com/new", link.Url);
     }
 
     [Fact]
@@ -201,7 +202,7 @@ public sealed class EndpointTests
         var html = await factory.CreateSignedInClient().GetStringAsync($"/-/clicks/{link.Code}");
 
         Assert.Contains("<td>192.0.2.10</td>", html);
-        Assert.Contains("UTC</td>", html);
+        Assert.Contains("UTC</time></td>", html);
     }
 
     [Fact]

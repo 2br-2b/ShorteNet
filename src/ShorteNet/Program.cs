@@ -61,13 +61,14 @@ if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.Use((context, next) =>
 {
     var headers = context.Response.Headers;
-    headers.ContentSecurityPolicy = $"default-src 'none'; style-src {Pages.StyleSource}; frame-ancestors 'none'; base-uri 'none'";
+    headers.ContentSecurityPolicy = $"default-src 'none'; style-src {Pages.StyleSource}; script-src {Pages.ScriptSource}; frame-ancestors 'none'; base-uri 'none'";
     headers.XFrameOptions = "DENY";
     headers.XContentTypeOptions = "nosniff";
     // Also applies to the redirect, so link targets don't learn which page the short link was clicked on.
     headers["Referrer-Policy"] = "no-referrer";
     // Admin pages show visitor IPs, and a cached redirect would skip click counting.
-    headers.CacheControl = "no-store";
+    // Exactly what antiforgery sets, which otherwise logs a warning on every page it overrides.
+    headers.CacheControl = "no-cache, no-store";
     return next(context);
 });
 app.UseAuthentication();
@@ -87,20 +88,30 @@ app.MapGet("/{code}", (string code, HttpContext context, LinkStore store) =>
 
 var signedIn = app.MapGroup("").RequireAuthorization();
 
-signedIn.MapGet("/", (HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
-    IndexPage(context, store, antiforgery, error: null));
+// ?made= names the link just created, so the home page can show it with a Copy button.
+signedIn.MapGet("/", ([FromQuery] string? made, HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
+    Html(Pages.Home(BaseUrl(context), Token(context, antiforgery), made is null ? null : store.Find(made), error: null)));
 
 signedIn.MapPost("/", ([FromForm] string? url, [FromForm] string? code, HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
-    store.Create(url, code).Error switch
+{
+    var (link, error) = store.Create(url, code);
+    if (link is not null) return Results.Redirect($"/?made={Uri.EscapeDataString(link.Code)}");
+
+    var (message, status) = error switch
     {
-        null => Results.Redirect("/"),
-        CreateError.CodeTaken => IndexPage(context, store, antiforgery, "That short code is already taken.", StatusCodes.Status409Conflict),
-        CreateError.InvalidCode => IndexPage(context, store, antiforgery, "Custom codes are up to 64 letters, digits, - or _, starting with a letter or digit.", StatusCodes.Status400BadRequest),
-        _ => IndexPage(context, store, antiforgery, "Enter a full http:// or https:// URL.", StatusCodes.Status400BadRequest),
-    });
+        CreateError.CodeTaken => ("That short code is already taken.", StatusCodes.Status409Conflict),
+        CreateError.InvalidCode => ("Custom codes are up to 64 letters, digits, - or _, starting with a letter or digit.", StatusCodes.Status400BadRequest),
+        _ => ("Enter a full http:// or https:// URL.", StatusCodes.Status400BadRequest),
+    };
+    // The typed values go back into the form so a taken code is one edit away from working.
+    return Html(Pages.Home(BaseUrl(context), Token(context, antiforgery), made: null, message, url, code), status);
+});
+
+signedIn.MapGet("/-/links", (HttpContext context, LinkStore store, IAntiforgery antiforgery) =>
+    Html(Pages.Links(store.List(), Token(context, antiforgery))));
 
 signedIn.MapPost("/-/delete", ([FromForm] string code, LinkStore store) =>
-    store.Delete(code) ? Results.Redirect("/") : Results.NotFound());
+    store.Delete(code) ? Results.Redirect("/-/links") : Results.NotFound());
 
 signedIn.MapGet("/-/clicks/{code}", (string code, LinkStore store) =>
     store.Find(code) is { } link ? Html(Pages.Clicks(link, store.Clicks(code))) : Results.NotFound());
@@ -109,8 +120,9 @@ app.Run();
 
 static string DataDir(IConfiguration config) => config["DataDir"] ?? "/data";
 
-static IResult IndexPage(HttpContext context, LinkStore store, IAntiforgery antiforgery, string? error, int status = StatusCodes.Status200OK) =>
-    Html(Pages.Index(store.List(), $"{context.Request.Scheme}://{context.Request.Host}", antiforgery.GetAndStoreTokens(context).RequestToken!, error), status);
+static string BaseUrl(HttpContext context) => $"{context.Request.Scheme}://{context.Request.Host}";
+
+static string Token(HttpContext context, IAntiforgery antiforgery) => antiforgery.GetAndStoreTokens(context).RequestToken!;
 
 static IResult Html(string html, int status = StatusCodes.Status200OK) =>
     Results.Content(html, "text/html; charset=utf-8", statusCode: status);

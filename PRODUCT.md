@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Managers:** John plus a few trusted people, gated by membership in an Authentik group via OIDC SSO. They create short links, delete them, and check who clicked.
+- **Managers:** John plus a few trusted people, gated by membership in an Authentik group via OIDC SSO. They create short links, delete them, and check who clicked. Making a new link fast is the main job, and most links get a custom code. They expect fewer than 50 links after about a year, and manage them from both desktop and phone.
 - **Clickers:** anyone who receives a short link. They never see a ShorteNet page; they get a 302 to the target (or a bare 404).
 
 ## Product Purpose
@@ -22,22 +22,23 @@ Minimal and self-hosted on John's homelab k3s cluster, with SSO through his exis
 ## Operating Context
 
 - Deployed with a Helm chart behind Cloudflare, cloudflared, and Traefik; it's a single container with SQLite on a `/data` volume.
-- Managers reach it in a browser through an Authentik login. The admin surface has two screens:
-  - **Links** (`/`): a create form plus a table of short link, target, created time, click count, and a delete button.
+- Managers reach it in a browser through an Authentik login. The admin surface has three screens:
+  - **Home** (`/`): the create form, plus the link just made.
+  - **All links** (`/-/links`): short link, target, created time, click count, and a delete button.
   - **Clicks** (`/-/clicks/{code}`): per-click time, IP, and user agent.
 - Managers share short links outside the product, e.g. in chats or documents.
 
 ## Capabilities and Constraints
 
-- **Codes:** 7 characters from `23456789abcdefghjkmnpqrstuvwxyz`. Ambiguous characters are excluded so a code can be read aloud or retyped. Matching is case-insensitive.
-- **Targets:** only absolute `http`/`https` URLs are accepted. Any other input gets "Enter a full http:// or https:// URL."
-- **Redirects:** always 302, never 301, so that every click reaches the server and is counted. Every response sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
-- **Rendering:** server-rendered HTML from C# string templates (`src/ShorteNet/Pages.cs`), with one inline `<style>` allowed by a SHA-256 hash in the CSP. There are no external assets, fonts, or images, and there is no build step.
+- **Codes:** random codes are 7 characters from `23456789abcdefghjkmnpqrstuvwxyz`. Ambiguous characters are excluded so a code can be read aloud or retyped. A manager can instead choose a custom code: up to 64 letters, digits, `-` or `_`, starting with a letter or digit. Codes are stored lowercase and matched case-insensitively. Taken codes are refused, and `signin-oidc` and `signout-callback-oidc` are reserved.
+- **Targets:** only absolute `http`/`https` URLs are accepted. The current error messages are "Enter a full http:// or https:// URL.", "That short code is already taken." and "Custom codes are up to 64 letters, digits, - or _, starting with a letter or digit."
+- **Redirects:** always 302, never 301, so that every click reaches the server and is counted. Every response sends `Cache-Control: no-cache, no-store` and `Referrer-Policy: no-referrer`.
+- **Rendering:** server-rendered HTML from C# string templates (`src/ShorteNet/Pages.cs`), with one inline `<style>` and one inline `<script>` (the Copy button), each allowed by a SHA-256 hash in the CSP. There are no external assets, fonts, or images, and there is no build step.
 - **JavaScript:** no JS is preferred. Small, hashed inline scripts are acceptable when they clearly earn their place, and must keep the strict CSP (no `'unsafe-inline'`, no third-party origins).
 - **Forms:** every mutating form carries an antiforgery token. Deleting a link also deletes its clicks.
-- **Times:** shown as UTC (`yyyy-MM-dd HH:mm:ss UTC`).
+- **Times:** sent as UTC (`yyyy-MM-dd HH:mm:ss UTC`) and shown in the reader's time zone by the page script, with UTC as a fallback when scripts don't run.
 - **Terminology:** "short link", "target", "code", "clicks".
-- **Out of scope today:** custom codes, link editing, expiry, QR codes, and analytics beyond the raw click log. Treat these as undecided rather than planned.
+- **Out of scope today:** link editing, expiry, QR codes, and analytics beyond the raw click log. Treat these as undecided rather than planned.
 
 ## Brand Commitments
 
