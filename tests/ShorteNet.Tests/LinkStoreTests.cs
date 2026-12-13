@@ -175,4 +175,23 @@ public sealed class LinkStoreTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => store.Create("https://example.com/2"));
         Assert.Equal(5, calls);
     }
+
+    [Fact]
+    public void CustomCodeIsStoredLowercaseAndFoundInAnyCase()
+    {
+        var store = NewStore();
+
+        Assert.Equal("my-repo", store.Create("https://example.com/", "My-Repo").Link!.Code);
+        Assert.Equal("my-repo", store.Find("MY-REPO")!.Code);
+    }
+
+    [Fact]
+    public void CustomCodeDifferingOnlyInCaseIsTaken()
+    {
+        var store = NewStore();
+        store.Create("https://example.com/1", "my-repo");
+
+        Assert.Equal(CreateError.CodeTaken, store.Create("https://example.com/2", "MY-REPO").Error);
+        Assert.Equal("https://example.com/1", Assert.Single(store.List()).Url);
+    }
 }

@@ -40,6 +40,19 @@ public sealed class EndpointTests
     }
 
     [Fact]
+    public async Task UppercaseVisitRedirectsAndCountsAgainstLowercaseCode()
+    {
+        using var factory = new ShortenetFactory();
+        factory.Store.Create("https://example.com/target", "my-repo");
+
+        var response = await factory.CreateAnonymousClient().GetAsync("/MY-REPO");
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal("https://example.com/target", response.Headers.Location!.ToString());
+        Assert.Single(factory.Store.Clicks("my-repo"));
+    }
+
+    [Fact]
     public async Task UnknownCodeReturns404()
     {
         using var factory = new ShortenetFactory();
