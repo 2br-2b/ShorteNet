@@ -14,6 +14,10 @@ oidc:
 # Comma-separated CIDRs whose X-Forwarded-For / X-Forwarded-Proto are trusted (k3s pod network).
 trustedProxies: "10.42.0.0/16"
 
+# Semicolon-separated hostnames the app answers to; other Host headers get 400.
+# Defaults to ingress.host when the ingress is enabled; set it when routing another way (e.g. a Traefik IngressRoute).
+allowedHosts: ""
+
 # Run as this UID/GID; fsGroup makes the data volume writable for it.
 uid: 1654
 

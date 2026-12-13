@@ -1,10 +1,15 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace ShorteNet;
 
 public static class Pages
 {
+    // CSP source for the one inline <style>, so the policy needs no 'unsafe-inline'.
+    public static readonly string StyleSource = $"'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Css)))}'";
+
     public static string Index(IReadOnlyList<Link> links, string baseUrl, string antiforgeryToken, string? error)
     {
         var token = TokenField(antiforgeryToken);
@@ -41,10 +46,10 @@ public static class Pages
     public static string Clicks(Link link, IReadOnlyList<Click> clicks)
     {
         var rows = string.Concat(clicks.Select(click =>
-            $"<tr><td>{Time(click.ClickedAt)}</td><td>{E(click.Ip ?? "unknown")}</td></tr>"));
+            $"<tr><td>{Time(click.ClickedAt)}</td><td>{E(click.Ip ?? "unknown")}</td><td class=\"url\">{E(click.UserAgent ?? "unknown")}</td></tr>"));
         var list = clicks.Count == 0
             ? """<p class="muted">No clicks yet.</p>"""
-            : $"<table><thead><tr><th>Clicked</th><th>IP address</th></tr></thead><tbody>{rows}</tbody></table>";
+            : $"<table><thead><tr><th>Clicked</th><th>IP address</th><th>User agent</th></tr></thead><tbody>{rows}</tbody></table>";
 
         return Layout($"Clicks for {link.Code}", $"""
             <p><a href="/">&larr; All links</a></p>

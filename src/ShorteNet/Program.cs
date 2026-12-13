@@ -25,7 +25,8 @@ builder.Services.AddOptions<ForwardedHeadersOptions>()
         foreach (var cidr in (config["TrustedProxies"] ?? "10.42.0.0/16").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
     });
-builder.Services.AddAntiforgery();
+// Secure whenever the request is HTTPS, which behind the trusted proxy means always in production.
+builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
 builder.Services.AddAuthorization();
 builder.Services
     .AddAuthentication(options =>
@@ -56,6 +57,19 @@ var app = builder.Build();
 app.Services.GetRequiredService<LinkStore>().EnsureCreated();
 
 app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.ContentSecurityPolicy = $"default-src 'none'; style-src {Pages.StyleSource}; frame-ancestors 'none'; base-uri 'none'";
+    headers.XFrameOptions = "DENY";
+    headers.XContentTypeOptions = "nosniff";
+    // Also applies to the redirect, so link targets don't learn which page the short link was clicked on.
+    headers["Referrer-Policy"] = "no-referrer";
+    // Admin pages show visitor IPs, and a cached redirect would skip click counting.
+    headers.CacheControl = "no-store";
+    return next(context);
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
@@ -67,7 +81,7 @@ app.MapGet("/{code}", (string code, HttpContext context, LinkStore store) =>
 {
     var link = store.Find(code);
     if (link is null) return Results.NotFound();
-    store.RecordClick(code, ClientIp(context));
+    store.RecordClick(link.Code, ClientIp(context), context.Request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null);
     return Results.Redirect(link.Url);
 });
 

@@ -1,13 +1,21 @@
 name: Release
 
-# Scheduled, not on push: merges made with GITHUB_TOKEN (Dependabot auto-merge) never trigger workflows.
+# Scheduled, not on branch push: merges made with GITHUB_TOKEN (Dependabot auto-merge) never trigger workflows.
+# A pushed v* tag releases exactly that version, e.g. to bump minor or major.
 on:
+  push:
+    tags: ["v*"]
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Overlapping runs would compute the same version and push the same image tag twice.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   version:
@@ -21,6 +29,15 @@ jobs:
       - id: next
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH"
+              exit 1
+            fi
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
           if [ -n "$last" ] && [ "$(git rev-list --count "$last"..HEAD)" = 0 ]; then
             echo "No commits since $last; nothing to release."

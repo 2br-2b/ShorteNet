@@ -11,6 +11,7 @@ Minimal link shortener. Short links (`/{code}`) are public; creating, deleting a
 | `Oidc__ClientSecret` | — | OIDC client secret |
 | `DataDir` | `/data` | SQLite database and Data Protection keys |
 | `TrustedProxies` | `10.42.0.0/16` | CIDRs allowed to set `X-Forwarded-For`/`-Proto` |
+| `AllowedHosts` | `*` | Semicolon-separated hostnames to answer; the chart sets it from `ingress.host` (or `allowedHosts`) |
 
 ## Authentik
 
@@ -23,7 +24,8 @@ kubectl create namespace shortenet
 kubectl -n shortenet create secret generic shortenet-oidc --from-literal=client-secret='<secret>'
 helm install shortenet oci://ghcr.io/2br-2b/charts/shortenet -n shortenet \
   --set oidc.authority=https://auth.example.com/application/o/shortenet/ \
-  --set oidc.clientId=<client-id> --set oidc.existingSecret=shortenet-oidc
+  --set oidc.clientId=<client-id> --set oidc.existingSecret=shortenet-oidc \
+  --set ingress.enabled=true --set ingress.host=s.example.com
 ```
 
 ## Development
@@ -35,4 +37,6 @@ docker build -t shortenet:dev .
 
 ## Releases
 
-Dependabot PRs (minor/patch) auto-merge once CI passes. A daily workflow releases a new patch version (image + chart on GHCR) when `main` has new commits. Bump minor/major by pushing a tag such as `v0.2.0`.
+Dependabot PRs (minor/patch) auto-merge once CI passes. A daily workflow releases a new patch version (image + chart on GHCR) when `main` has new commits. Pushing a tag such as `v0.2.0` releases that version right away, which is how to bump minor/major.
+
+Auto-merge only waits for CI if `main` has a branch protection rule requiring the `test` check, and "Allow auto-merge" is on in the repo settings.

@@ -108,8 +108,8 @@ public sealed class LinkStoreTests : IDisposable
         var store = NewStore();
         var clicked = store.Create("https://example.com/clicked")!;
         var ignored = store.Create("https://example.com/ignored")!;
-        store.RecordClick(clicked.Code, "203.0.113.1");
-        store.RecordClick(clicked.Code, "203.0.113.2");
+        store.RecordClick(clicked.Code, "203.0.113.1", null);
+        store.RecordClick(clicked.Code, "203.0.113.2", null);
 
         var counts = store.List().ToDictionary(link => link.Code, link => link.ClickCount);
 
@@ -123,8 +123,8 @@ public sealed class LinkStoreTests : IDisposable
     {
         var store = NewStore();
         var link = store.Create("https://example.com/")!;
-        store.RecordClick(link.Code, "203.0.113.1");
-        store.RecordClick(link.Code, null);
+        store.RecordClick(link.Code, "203.0.113.1", null);
+        store.RecordClick(link.Code, null, null);
 
         var clicks = store.Clicks(link.Code);
 
@@ -137,14 +137,14 @@ public sealed class LinkStoreTests : IDisposable
 
     [Fact]
     public void RecordClickForUnknownCodeThrows() =>
-        Assert.Throws<SqliteException>(() => NewStore().RecordClick("zzzzzzz", "203.0.113.1"));
+        Assert.Throws<SqliteException>(() => NewStore().RecordClick("zzzzzzz", "203.0.113.1", null));
 
     [Fact]
     public void DeleteRemovesLinkAndItsClicks()
     {
         var store = NewStore();
         var link = store.Create("https://example.com/")!;
-        store.RecordClick(link.Code, "203.0.113.1");
+        store.RecordClick(link.Code, "203.0.113.1", null);
 
         Assert.True(store.Delete(link.Code));
         Assert.Null(store.Find(link.Code));

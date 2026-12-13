@@ -18,6 +18,9 @@ spec:
       labels:
         {{- include "shortenet.labels" . | nindent 8 }}
     spec:
+      # The app never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: {{ .Values.uid }}
@@ -44,6 +47,11 @@ spec:
                   key: client-secret
             - name: TrustedProxies
               value: {{ .Values.trustedProxies | quote }}
+            {{- with .Values.allowedHosts | default (.Values.ingress.enabled | ternary .Values.ingress.host "") }}
+            # localhost is for the probes; the ingress never routes that host here.
+            - name: AllowedHosts
+              value: {{ printf "%s;localhost" . | quote }}
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -53,10 +61,16 @@ spec:
             httpGet:
               path: /-/healthz
               port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
           livenessProbe:
             httpGet:
               path: /-/healthz
               port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:

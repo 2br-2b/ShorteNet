@@ -55,7 +55,7 @@ public sealed class PagesTests
     {
         var link = new Link("abc2345", "https://example.com/", Created, 2);
         // 03:04:05 at -05:00 is 08:04:05 UTC (Wolfram).
-        Click[] clicks = [new(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(-5)), "203.0.113.9"), new(Created, null)];
+        Click[] clicks = [new(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(-5)), "203.0.113.9", "curl/8.0"), new(Created, null, null)];
 
         var html = Pages.Clicks(link, clicks);
 

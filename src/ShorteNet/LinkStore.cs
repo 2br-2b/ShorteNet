@@ -5,7 +5,7 @@ namespace ShorteNet;
 
 public sealed record Link(string Code, string Url, DateTimeOffset CreatedAt, int ClickCount);
 
-public sealed record Click(DateTimeOffset ClickedAt, string? Ip);
+public sealed record Click(DateTimeOffset ClickedAt, string? Ip, string? UserAgent);
 
 public sealed class LinkStore(string databasePath, Func<string>? codeGenerator = null)
 {
@@ -14,6 +14,8 @@ public sealed class LinkStore(string databasePath, Func<string>? codeGenerator =
     const int CodeLength = 7;
     const int MaxCodeAttempts = 5;
     const int SqliteConstraintError = 19;
+    // Caps what one click can add to the database; real user agents fit comfortably.
+    const int MaxUserAgentLength = 512;
     const string SelectLinks = """
         SELECT l.code, l.url, l.created_at, (SELECT COUNT(*) FROM clicks c WHERE c.code = l.code)
         FROM links l
@@ -40,6 +42,11 @@ public sealed class LinkStore(string databasePath, Func<string>? codeGenerator =
                 ip TEXT);
             CREATE INDEX IF NOT EXISTS clicks_by_code ON clicks (code);
             """);
+        // WAL lets the admin pages read while redirects write clicks. It persists in the file, and can't run inside a transaction.
+        Execute("PRAGMA journal_mode = WAL");
+        // Databases created before user agents were recorded are at version 0.
+        if (Query("PRAGMA user_version", reader => reader.GetInt32(0)).Single() < 1)
+            Execute("BEGIN; ALTER TABLE clicks ADD COLUMN user_agent TEXT; PRAGMA user_version = 1; COMMIT;");
     }
 
     // Returns null when url isn't an absolute http or https URL.
@@ -67,21 +74,28 @@ public sealed class LinkStore(string databasePath, Func<string>? codeGenerator =
     }
 
     public Link? Find(string code) =>
-        Query($"{SelectLinks} WHERE l.code = $code", ReadLink, ("$code", code)).SingleOrDefault();
+        Query($"{SelectLinks} WHERE l.code = $code", ReadLink, ("$code", Canonical(code))).SingleOrDefault();
 
     public List<Link> List() => Query($"{SelectLinks} ORDER BY l.rowid DESC", ReadLink);
 
     // ON DELETE CASCADE removes the clicks; SQLite doesn't count cascaded rows, so > 0 means the link existed.
-    public bool Delete(string code) => Execute("DELETE FROM links WHERE code = $code", ("$code", code)) > 0;
+    public bool Delete(string code) => Execute("DELETE FROM links WHERE code = $code", ("$code", Canonical(code))) > 0;
 
-    public void RecordClick(string code, string? ip) =>
-        Execute("INSERT INTO clicks (code, clicked_at, ip) VALUES ($code, $clickedAt, $ip)",
-            ("$code", code), ("$clickedAt", DateTimeOffset.UtcNow), ("$ip", ip));
+    public void RecordClick(string code, string? ip, string? userAgent) =>
+        Execute("INSERT INTO clicks (code, clicked_at, ip, user_agent) VALUES ($code, $clickedAt, $ip, $userAgent)",
+            ("$code", Canonical(code)), ("$clickedAt", DateTimeOffset.UtcNow), ("$ip", ip),
+            ("$userAgent", userAgent is { Length: > MaxUserAgentLength } ? userAgent[..MaxUserAgentLength] : userAgent));
 
     public List<Click> Clicks(string code) =>
-        Query("SELECT clicked_at, ip FROM clicks WHERE code = $code ORDER BY id DESC",
-            reader => new Click(reader.GetDateTimeOffset(0), reader.IsDBNull(1) ? null : reader.GetString(1)),
-            ("$code", code));
+        Query("SELECT clicked_at, ip, user_agent FROM clicks WHERE code = $code ORDER BY id DESC",
+            reader => new Click(reader.GetDateTimeOffset(0), NullableString(reader, 1), NullableString(reader, 2)),
+            ("$code", Canonical(code)));
+
+    // Generated codes are lowercase, so a code retyped with capitals still matches.
+    static string Canonical(string code) => code.ToLowerInvariant();
+
+    static string? NullableString(SqliteDataReader reader, int column) =>
+        reader.IsDBNull(column) ? null : reader.GetString(column);
 
     static Link ReadLink(SqliteDataReader reader) =>
         new(reader.GetString(0), reader.GetString(1), reader.GetDateTimeOffset(2), reader.GetInt32(3));

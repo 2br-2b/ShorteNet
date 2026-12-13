@@ -75,7 +75,7 @@ public sealed class EndpointTests
     {
         using var factory = new ShortenetFactory();
         var link = factory.Store.Create("https://example.com/listed")!;
-        factory.Store.RecordClick(link.Code, "203.0.113.1");
+        factory.Store.RecordClick(link.Code, "203.0.113.1", null);
 
         var html = await factory.CreateSignedInClient().GetStringAsync("/");
 
