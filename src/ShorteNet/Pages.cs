@@ -34,7 +34,7 @@ public static class Pages
                   <label class="pill code"><span aria-hidden="true">/</span><input type="text" name="code" value="{E(code ?? "")}" placeholder="code" aria-label="Short code (optional)" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" title="Letters, digits, - or _, starting with a letter or digit" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
                 </div>
                 {errorLine}
-                <button class="primary">Shorten</button>
+                <button class="primary">Shorten et!</button>
                 <p class="hint">Leave the code blank for a random one.</p>
               </form>
               {madeBlock}
